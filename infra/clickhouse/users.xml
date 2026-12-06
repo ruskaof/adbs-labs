@@ -1,0 +1,21 @@
+<clickhouse>
+  <profiles>
+    <default>
+      <max_threads>4</max_threads>
+      <max_insert_threads>2</max_insert_threads>
+    </default>
+    <dashboard>
+      <readonly>2</readonly>
+      <max_threads>4</max_threads>
+    </dashboard>
+  </profiles>
+  <users>
+    <grafana>
+      <password from_env="GRAFANA_CH_PASSWORD"/>
+      <networks><ip>::/0</ip></networks>
+      <profile>dashboard</profile>
+      <quota>default</quota>
+      <grants><query>GRANT SELECT ON energosbyt.*</query></grants>
+    </grafana>
+  </users>
+</clickhouse>

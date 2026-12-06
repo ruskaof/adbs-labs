@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
-  title: Energosbyt Lab 1
-  version: 1.0.0
+  title: Energosbyt Lab 2
+  version: 2.0.0
 servers:
-  - url: http://localhost:8080
+  - url: http://localhost:8081
 paths:
   /ping:
     get:
@@ -21,25 +21,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Owner' }
-        '404': { $ref: '#/components/responses/NotFound' }
-    patch:
-      summary: Change an owner's name or phone
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              anyOf:
-                - required: [fio]
-                - required: [phone]
-              properties:
-                fio: { type: string, minLength: 1 }
-                phone: { type: string, minLength: 1 }
-            example: { fio: Иванов Иван Иванович, phone: '+79111111111' }
-      responses:
-        '204': { description: Updated }
-        '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
   /realty/{id}:
     parameters:
@@ -84,18 +65,6 @@ paths:
                   count: { type: integer, minimum: 0 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
-    post:
-      summary: Submit or correct a reading
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/Reading' }
-            example: { user_id: 1, tariff_id: 1, gauge_id: 1, reading_date: '2026-10-01', day_kw: 1250, night_kw: 300 }
-      responses:
-        '201': { description: Reading saved }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '404': { $ref: '#/components/responses/NotFound' }
   /realty/{id}/invoices:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -123,23 +92,31 @@ paths:
                   count: { type: integer, minimum: 0 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
-  /realty/{id}/gauges:
+  /realty/{id}/payments:
     parameters:
       - $ref: '#/components/parameters/Id'
-    post:
-      summary: Install a meter and cancel the previous binding
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [gauge_id]
-              properties:
-                gauge_id: { $ref: '#/components/schemas/Id' }
-            example: { gauge_id: 2 }
+    get:
+      summary: List a property's payments, newest first
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 0, default: 10 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
       responses:
-        '201': { description: Meter installed }
+        '200':
+          description: Payment page and total count before pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payments, count]
+                properties:
+                  payments:
+                    type: array
+                    items: { $ref: '#/components/schemas/Payment' }
+                  count: { type: integer, minimum: 0 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
   /tariffs:
@@ -244,3 +221,10 @@ components:
         price_night_kwph: { type: integer, minimum: 0 }
         valid_from: { $ref: '#/components/schemas/Timestamp' }
         valid_to: { $ref: '#/components/schemas/Timestamp' }
+    Payment:
+      type: object
+      required: [price, invoice_deadline, created_at]
+      properties:
+        price: { type: integer, minimum: 0 }
+        invoice_deadline: { type: string, format: date }
+        created_at: { $ref: '#/components/schemas/Timestamp' }

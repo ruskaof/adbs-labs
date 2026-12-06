@@ -1,0 +1,38 @@
+<clickhouse>
+  <profiles>
+    <default>
+      <max_threads>4</max_threads>
+      <max_insert_threads>2</max_insert_threads>
+    </default>
+    <reader>
+      <readonly>2</readonly>
+      <max_threads>4</max_threads>
+    </reader>
+  </profiles>
+  <users>
+    <default replace="replace">
+      <no_password/>
+      <networks>
+        <host>energosbyt_ch1</host>
+        <host>energosbyt_ch2</host>
+        <host>energosbyt_ch3</host>
+        <host>energosbyt_ch4</host>
+        <host>energosbyt_ch5</host>
+        <host>energosbyt_ch6</host>
+      </networks>
+      <profile>reader</profile>
+      <quota>default</quota>
+      <grants>
+        <query>GRANT SELECT ON energosbyt.fact_meter_readings</query>
+        <query>GRANT SELECT ON energosbyt.fact_payments</query>
+      </grants>
+    </default>
+    <grafana>
+      <password from_env="GRAFANA_CH_PASSWORD"/>
+      <networks><ip>::/0</ip></networks>
+      <profile>reader</profile>
+      <quota>default</quota>
+      <grants><query>GRANT SELECT ON energosbyt.*</query></grants>
+    </grafana>
+  </users>
+</clickhouse>

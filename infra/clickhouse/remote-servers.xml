@@ -1,0 +1,34 @@
+<clickhouse>
+  <remote_servers>
+    <energosbyt>
+      <shard>
+        <internal_replication>true</internal_replication>
+        <replica><host>energosbyt_ch1</host><port>9000</port><user from_env="CLICKHOUSE_USER"/><password from_env="CLICKHOUSE_PASSWORD"/></replica>
+        <replica><host>energosbyt_ch2</host><port>9000</port><user from_env="CLICKHOUSE_USER"/><password from_env="CLICKHOUSE_PASSWORD"/></replica>
+      </shard>
+      <shard>
+        <internal_replication>true</internal_replication>
+        <replica><host>energosbyt_ch3</host><port>9000</port><user from_env="CLICKHOUSE_USER"/><password from_env="CLICKHOUSE_PASSWORD"/></replica>
+        <replica><host>energosbyt_ch4</host><port>9000</port><user from_env="CLICKHOUSE_USER"/><password from_env="CLICKHOUSE_PASSWORD"/></replica>
+      </shard>
+      <shard>
+        <internal_replication>true</internal_replication>
+        <replica><host>energosbyt_ch5</host><port>9000</port><user from_env="CLICKHOUSE_USER"/><password from_env="CLICKHOUSE_PASSWORD"/></replica>
+        <replica><host>energosbyt_ch6</host><port>9000</port><user from_env="CLICKHOUSE_USER"/><password from_env="CLICKHOUSE_PASSWORD"/></replica>
+      </shard>
+    </energosbyt>
+  </remote_servers>
+  <zookeeper>
+    <node><host>energosbyt_keeper1</host><port>9181</port></node>
+    <node><host>energosbyt_keeper2</host><port>9181</port></node>
+    <node><host>energosbyt_keeper3</host><port>9181</port></node>
+  </zookeeper>
+  <prometheus><endpoint>/metrics</endpoint><port>9363</port><metrics>true</metrics><events>true</events><asynchronous_metrics>true</asynchronous_metrics></prometheus>
+  <macros><shard from_env="CH_SHARD"/><replica from_env="CH_REPLICA"/></macros>
+  <max_server_memory_usage>660000000</max_server_memory_usage>
+  <mark_cache_size>33554432</mark_cache_size>
+  <background_schedule_pool_size>12</background_schedule_pool_size>
+  <background_message_broker_schedule_pool_size>4</background_message_broker_schedule_pool_size>
+  <background_distributed_schedule_pool_size>4</background_distributed_schedule_pool_size>
+  <logger><level>warning</level></logger>
+</clickhouse>

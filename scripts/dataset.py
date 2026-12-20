@@ -3,6 +3,7 @@
 import argparse
 import csv
 import random
+import re
 import subprocess
 import sys
 import time
@@ -13,7 +14,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data"
+DATA = ROOT / "data" / "lab2"
 START = date(2023, 11, 1)
 END = date(2026, 10, 31)
 DAYS = (END - START).days + 1
@@ -24,7 +25,6 @@ TABLES = {
     "dim_tariffs": "id,name,price_day_kwph,price_night_kwph,valid_from,valid_to,created_at,updated_at",
     "dim_users": "id,fio,phone,phone_prev,created_at,updated_at",
     "fact_gauge_bindings": "gauge_id,realty_id,created_at,sign,version",
-    "fact_meter_readings": "realty_id,user_id,tariff_id,gauge_id,reading_date,day_kw,night_kw,created_at",
     "fact_invoice": "realty_id,user_id,tariff_id,gauge_id,day_kw,night_kw,price,deadline,created_at",
 }
 COMPOSE = ["docker", "compose", "--env-file", str(ROOT / ".env.local")]
@@ -47,26 +47,22 @@ TARIFFS = (
 )
 
 
-def write_usage(readings, invoices, rng, realty, first_gauge, replacement, new_gauge):
+def daily_usage(realty, index):
+    # Stable per meter-day so invoices and the independent producer agree.
+    sample = (realty * 2654435761 + index * 2246822519) & 0xffffffff
+    return 2 + sample % 14, 1 + (sample >> 12) % 7
+
+
+def write_usage(invoices, realty, first_gauge, replacement, new_gauge):
+    month_day = month_night = 0
     gauge = first_gauge
-    day_counter = night_counter = month_day = month_night = 0
     for index in range(DAYS):
         current = START + timedelta(days=index)
         if current == replacement:
             gauge = new_gauge
-            day_counter = night_counter = 0
-        day_use, night_use = rng.randint(2, 15), rng.randint(1, 7)
-        day_counter += day_use
-        night_counter += night_use
+        day_use, night_use = daily_usage(realty, index)
         month_day += day_use
         month_night += night_use
-        corrected = ((realty - 1) * DAYS + index) % 100 in (11, 47, 83)
-        if corrected:
-            readings.writerow((realty, realty, 1, gauge, current, day_counter + 1,
-                               night_counter, f"{current} 18:00:00"))
-        hour = "19:00:00" if corrected else "18:00:00"
-        readings.writerow((realty, realty, 1, gauge, current, day_counter,
-                           night_counter, f"{current} {hour}"))
         tomorrow = current + timedelta(days=1)
         if tomorrow.day == 1:
             tariff = next(t for t in TARIFFS if t.start <= current < t.end)
@@ -115,16 +111,16 @@ def generate(directory: Path = DATA):
                 writers["dim_gauges"].writerow((next_gauge, "Энергомера CE102", "Россия", installed))
                 writers["fact_gauge_bindings"].writerow((gauge, realty, created, -1, 1))
                 writers["fact_gauge_bindings"].writerow((next_gauge, realty, installed, 1, 2))
-            write_usage(writers["fact_meter_readings"], writers["fact_invoice"], rng,
+            write_usage(writers["fact_invoice"],
                         realty, gauge, replacement, next_gauge)
             if replacement is not None:
                 next_gauge += 1
     marker.touch()
 
 
-def run_sql(query: str, source: Path | None = None, timeout: float = 15) -> str:
+def run_sql(query: str, source: Path | None = None, timeout: float = 180, node: int = 1) -> str:
     command = COMPOSE + [
-        "exec", "-T", "clickhouse", "sh", "-c",
+        "exec", "-T", f"energosbyt_ch{node}", "sh", "-c",
         'exec clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" '
         '--database "$CLICKHOUSE_DB" --multiquery --query "$1"', "sh", query,
     ]
@@ -152,7 +148,7 @@ def await_clickhouse():
 def require_empty_tables():
     names = ", ".join(f"'{table}'" for table in TABLES)
     populated = run_sql(f"""
-        SELECT count() FROM system.parts
+        SELECT count() FROM clusterAllReplicas('energosbyt', system.parts)
         WHERE active AND rows > 0 AND database = currentDatabase() AND table IN ({names})
         """)
     if populated != "0":
@@ -167,23 +163,75 @@ def load(directory: Path = DATA):
             raise RuntimeError(f"Missing {table}.csv. Run make gen first.")
     require_empty_tables()
     for table, columns in TABLES.items():
-        run_sql(f"INSERT INTO {table} ({columns}) FORMAT CSV", directory / f"{table}.csv", timeout=180)
+        run_sql(f"INSERT INTO {table}_dist ({columns}) SETTINGS distributed_foreground_insert=1, insert_quorum=2 FORMAT CSV", directory / f"{table}.csv", timeout=180)
         print(f"Loaded {table}")
 
 
-def setup(directory: Path = DATA):
+def schema():
+    run_sql((ROOT / "sql/schema.sql").read_text(encoding="utf-8"))
+
+
+def kafka(tool, *args):
+    return subprocess.check_output(COMPOSE + ["exec", "-T", "energosbyt_kafka", tool,
+                                   "--bootstrap-server", "localhost:9092", *args], text=True, timeout=90)
+
+
+def kafka_schema():
+    for shard in range(1, 4):
+        for stream in ("gauges", "payments"):
+            kafka("kafka-topics", "--create", "--if-not-exists", "--topic", f"{stream}_shard{shard}",
+                  "--partitions", "1", "--replication-factor", "1")
+        ddl = (ROOT / "sql/kafka.sql").read_text(encoding="utf-8").replace("{N}", str(shard))
+        run_sql(ddl, node=2 * shard - 1)
+
+
+def setup(directory=DATA):
     await_clickhouse()
-    for statement in (ROOT / "sql" / "schema.sql").read_text(encoding="utf-8").split(";"):
-        if statement.strip():
-            run_sql(statement.strip())
+    schema()
+    kafka_schema()
     require_empty_tables()
     generate(directory)
     load(directory)
 
 
 def teardown():
-    for table in TABLES:
-        run_sql(f"DROP TABLE IF EXISTS {table} SYNC")
+    for shard in range(1, 4):
+        for name in ("mv_kafka_to_meter_readings", "mv_kafka_to_payments", "kafka_gauge_readings", "kafka_payments"):
+            run_sql(f"DROP TABLE IF EXISTS {name}_shard{shard} SYNC", node=2 * shard - 1)
+    for name in (*TABLES, "fact_meter_readings", "fact_payments"):
+        for suffix in ("_dist", ""):
+            run_sql(f"DROP TABLE IF EXISTS {name}{suffix} ON CLUSTER energosbyt SYNC")
+    # This project has its own Keeper quorum. DROP ... SYNC releases the replica metadata.
+    keeper = COMPOSE + ["exec", "-T", "energosbyt_ch1", "clickhouse", "keeper-client",
+                        "--host", "energosbyt_keeper1", "--port", "9181", "--no-confirmation", "-q"]
+    queue = "/clickhouse/task_queue/ddl"
+    entries = subprocess.check_output(keeper + [f"ls {queue}"], text=True).split()
+    for entry in entries:
+        if re.fullmatch(r"query-[0-9]+", entry):
+            subprocess.run(keeper + [f"rmr {queue}/{entry}"], check=True, timeout=15)
+    for path in ("/clickhouse/tables/1", "/clickhouse/tables/2", "/clickhouse/tables/3", "/clickhouse/tables"):
+        if subprocess.check_output(keeper + [f"exists {path}"], text=True).strip() == "1":
+            subprocess.run(keeper + [f"rm {path}"], check=True, timeout=15)
+    clear_kafka()
+
+
+def clear_kafka():
+    topics = {f"{stream}_shard{shard}" for stream in ("gauges", "payments") for shard in range(1, 4)}
+    groups = {f"clickhouse_{topic}" for topic in topics}
+    existing_topics = set(kafka("kafka-topics", "--list").split())
+    for topic in sorted(topics & existing_topics):
+        kafka("kafka-topics", "--delete", "--topic", topic)
+
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        remaining = groups.intersection(kafka("kafka-consumer-groups", "--list").split())
+        if remaining:
+            args = [arg for group in sorted(remaining) for arg in ("--group", group)]
+            kafka("kafka-consumer-groups", "--delete", *args)
+        elif not topics.intersection(kafka("kafka-topics", "--list").split()):
+            return
+        time.sleep(1)
+    raise RuntimeError("Lab topics or consumer groups still exist after teardown")
 
 
 @contextmanager
@@ -214,11 +262,11 @@ def data_lock(directory: Path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("gen", "load", "setup", "teardown"))
+    parser.add_argument("command", choices=("gen", "load", "setup", "teardown", "schema", "kafka-schema"))
     args = parser.parse_args()
     try:
         with data_lock(DATA):
-            {"gen": generate, "load": load, "setup": setup, "teardown": teardown}[args.command]()
+            {"gen": generate, "load": load, "setup": setup, "teardown": teardown, "schema": schema, "kafka-schema": kafka_schema}[args.command]()
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f"{error}\n")
 

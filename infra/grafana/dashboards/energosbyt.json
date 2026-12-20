@@ -1,0 +1,193 @@
+{
+  "uid": "energosbyt",
+  "title": "ЭнергоСбыт",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Состояние кластера",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "prom",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "uid": "prom",
+            "type": "prometheus"
+          },
+          "expr": "up{job=~\"clickhouse|keeper\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true
+        }
+      ],
+      "options": {}
+    },
+    {
+      "id": 2,
+      "title": "Consumer lag",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "prom",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "uid": "prom",
+            "type": "prometheus"
+          },
+          "expr": "sum by (consumergroup) (kafka_consumergroup_lag{consumergroup=~\"clickhouse_(gauges|payments)_shard[123]\"})",
+          "legendFormat": "{{consumergroup}}",
+          "instant": true
+        }
+      ],
+      "options": {}
+    },
+    {
+      "id": 3,
+      "title": "Потребление по месяцам, кВт·ч",
+      "type": "barchart",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "ch",
+        "type": "grafana-clickhouse-datasource"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "uid": "ch",
+            "type": "grafana-clickhouse-datasource"
+          },
+          "queryType": "sql",
+          "editorType": "sql",
+          "rawSql": "WITH monthly AS (\n    SELECT realty_id, gauge_id, toStartOfMonth(reading_date) AS month,\n           argMax(toInt64(day_kw) + night_kw, reading_date) AS counter\n    FROM fact_meter_readings_dist FINAL GROUP BY realty_id, gauge_id, month\n), usage AS (\n    SELECT realty_id, month, counter - lagInFrame(counter, 1, toInt64(0))\n           OVER (PARTITION BY realty_id, gauge_id ORDER BY month) AS kwh FROM monthly\n)\nSELECT toString(month) AS month, sum(kwh) AS kwh FROM usage GROUP BY month ORDER BY month",
+          "format": 1
+        }
+      ],
+      "options": {
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 4,
+      "title": "Распределение объектов по шардам",
+      "type": "barchart",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "ch",
+        "type": "grafana-clickhouse-datasource"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "uid": "ch",
+            "type": "grafana-clickhouse-datasource"
+          },
+          "queryType": "sql",
+          "editorType": "sql",
+          "rawSql": "SELECT toString(_shard_num) AS shard, uniqExact(realty_id) AS objects FROM fact_meter_readings_dist GROUP BY shard ORDER BY shard",
+          "format": 1
+        }
+      ],
+      "options": {
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "title": "Собираемость по месяцам, коп.",
+      "type": "barchart",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "ch",
+        "type": "grafana-clickhouse-datasource"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "uid": "ch",
+            "type": "grafana-clickhouse-datasource"
+          },
+          "queryType": "sql",
+          "editorType": "sql",
+          "rawSql": "SELECT toString(toStartOfMonth(i.created_at)) AS month, sum(i.price) AS charged, sum(p.paid) AS paid\nFROM fact_invoice_dist AS i GLOBAL LEFT JOIN (\n    SELECT realty_id, invoice_deadline, sum(price) AS paid FROM fact_payments_dist GROUP BY realty_id, invoice_deadline\n) AS p ON i.realty_id = p.realty_id AND i.deadline = p.invoice_deadline GROUP BY month ORDER BY month",
+          "format": 1
+        }
+      ],
+      "options": {
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "title": "Топ-10 объектов за последний месяц, кВт·ч",
+      "type": "barchart",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "ch",
+        "type": "grafana-clickhouse-datasource"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "uid": "ch",
+            "type": "grafana-clickhouse-datasource"
+          },
+          "queryType": "sql",
+          "editorType": "sql",
+          "rawSql": "WITH monthly AS (\n    SELECT realty_id, gauge_id, toStartOfMonth(reading_date) AS month,\n           argMax(toInt64(day_kw) + night_kw, reading_date) AS counter\n    FROM fact_meter_readings_dist FINAL GROUP BY realty_id, gauge_id, month\n), usage AS (\n    SELECT realty_id, month, counter - lagInFrame(counter, 1, toInt64(0))\n           OVER (PARTITION BY realty_id, gauge_id ORDER BY month) AS kwh FROM monthly\n)\nSELECT toString(realty_id) AS object, sum(kwh) AS kwh FROM usage WHERE month = (SELECT max(month) FROM usage) GROUP BY object ORDER BY kwh DESC, object LIMIT 10",
+          "format": 1
+        }
+      ],
+      "options": {
+        "orientation": "auto"
+      }
+    }
+  ]
+}

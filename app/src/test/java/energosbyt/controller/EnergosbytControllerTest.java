@@ -5,26 +5,23 @@ import energosbyt.service.EnergosbytService;
 import energosbyt.repository.EnergosbytRepository;
 
 import java.math.BigInteger;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import energosbyt.dto.Owner;
+import energosbyt.dto.Payment;
 
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -42,15 +39,6 @@ class EnergosbytControllerTest {
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(new JacksonConfiguration().jsonMapper()))
                 .build();
-    }
-
-    @Test
-    void unsupportedContentTypeReturnsJsonMessage() throws Exception {
-        http.perform(patch("/users/1").contentType(MediaType.TEXT_PLAIN).content("{\"fio\":\"Example\"}"))
-                .andExpect(status().isUnsupportedMediaType())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(content().json("{\"message\":\"Unsupported media type\"}"));
-        verifyNoInteractions(store);
     }
 
     @Test
@@ -79,42 +67,6 @@ class EnergosbytControllerTest {
     }
 
     @Test
-    void partialPhoneUpdatePreservesNameAndRemembersPreviousPhone() throws Exception {
-        when(store.owner(BigInteger.ONE)).thenReturn(Optional.of(new Owner(BigInteger.ONE, "Name", "old", "older")));
-        http.perform(patch("/users/1").contentType(MediaType.APPLICATION_JSON).content("{\"phone\":\"new\"}"))
-                .andExpect(status().isNoContent()).andExpect(content().string(""));
-        verify(store).updateOwner(new Owner(BigInteger.ONE, "Name", "new", "old"));
-    }
-
-    @Test
-    void unchangedPhoneDoesNotOverwritePhoneHistory() throws Exception {
-        when(store.owner(BigInteger.ONE)).thenReturn(Optional.of(new Owner(BigInteger.ONE, "Name", "same", "previous")));
-        http.perform(patch("/users/1").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fio\":\"New name\",\"phone\":\"same\"}"))
-                .andExpect(status().isNoContent());
-        verify(store).updateOwner(new Owner(BigInteger.ONE, "New name", "same", "previous"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"phone\":null}", "{\"fio\":123}", "{\"phone\":true}", "{\"fio\":\" \"}"})
-    void invalidPatchDoesNotReachDatabase(String body) throws Exception {
-        http.perform(patch("/users/1").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").isString());
-        verifyNoInteractions(store);
-    }
-
-    @Test
-    void fractionalReadingCounterIsRejected() throws Exception {
-        http.perform(post("/realty/1/readings").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"user_id":1,"gauge_id":1,"tariff_id":1,"reading_date":"2026-10-01",
-                         "day_kw":1.5,"night_kw":3}
-                        """))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("invalid \"day_kw\" field"));
-        verifyNoInteractions(store);
-    }
-
-    @Test
     void reversedReadingPeriodReportsStartDate() throws Exception {
         http.perform(get("/realty/1/readings").param("date_from", "2026-10-02").param("date_to", "2026-10-01"))
                 .andExpect(status().isBadRequest())
@@ -129,5 +81,20 @@ class EnergosbytControllerTest {
         http.perform(get("/realty/1/invoices").param("offset", "18446744073709551615"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("{\"invoices\":[],\"count\":36}"));
+    }
+
+    @Test
+    void paymentsReturnPageAndTotalCount() throws Exception {
+        when(store.realtyExists(BigInteger.ONE)).thenReturn(true);
+        when(store.paymentCount(BigInteger.ONE)).thenReturn(3L);
+        when(store.payments(BigInteger.ONE, 1, 1)).thenReturn(List.of(
+                new Payment(BigInteger.TEN, "2026-11-10", "2026-11-05 12:00:00")));
+
+        http.perform(get("/realty/1/payments").param("limit", "1").param("offset", "1"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"payments":[{"price":10,"invoice_deadline":"2026-11-10",
+                        "created_at":"2026-11-05 12:00:00"}],"count":3}
+                        """));
     }
 }

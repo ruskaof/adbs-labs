@@ -27,21 +27,17 @@ class DatasetTest(unittest.TestCase):
         self.assertEqual(20, sum(1 for _ in self.rows("dim_users")))
         self.assertEqual(22, sum(1 for _ in self.rows("dim_gauges")))
         self.assertEqual(720, sum(1 for _ in self.rows("fact_invoice")))
-        counts = Counter((row[0], row[4]) for row in self.rows("fact_meter_readings"))
-        self.assertEqual(20 * dataset.DAYS, len(counts))
-        self.assertTrue(all(count in (1, 2) for count in counts.values()))
-        self.assertAlmostEqual(0.03, sum(count == 2 for count in counts.values()) / len(counts), places=3)
+        self.assertFalse((self.directory / "fact_meter_readings.csv").exists())
 
-    def test_invoices_match_corrected_consumption_and_historical_tariffs(self):
-        latest = {(row[0], row[4]): row for row in self.rows("fact_meter_readings")}
-        previous = {}
+    def test_invoices_match_daily_usage_and_historical_tariffs(self):
         usage = defaultdict(lambda: [0, 0])
-        for (realty, day), row in latest.items():
-            gauge, daytime, nighttime = row[3], int(row[5]), int(row[6])
-            old_day, old_night = previous.get((realty, gauge), (0, 0))
-            usage[realty, day[:7]][0] += daytime - old_day
-            usage[realty, day[:7]][1] += nighttime - old_night
-            previous[realty, gauge] = daytime, nighttime
+        for realty in range(1, 21):
+            for index in range(dataset.DAYS):
+                day = dataset.START + dataset.timedelta(days=index)
+                daytime, nighttime = dataset.daily_usage(realty, index)
+                total = usage[str(realty), day.isoformat()[:7]]
+                total[0] += daytime
+                total[1] += nighttime
         for row in self.rows("fact_invoice"):
             issued = date.fromisoformat(row[8][:10])
             tariff = next(t for t in dataset.TARIFFS if t.start <= issued < t.end)

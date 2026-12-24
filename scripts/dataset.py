@@ -14,7 +14,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data" / "lab2"
+DATA = ROOT / "data" / "lab3"
 START = date(2023, 11, 1)
 END = date(2026, 10, 31)
 DAYS = (END - START).days + 1
@@ -198,7 +198,7 @@ def teardown():
     for shard in range(1, 4):
         for name in ("mv_kafka_to_meter_readings", "mv_kafka_to_payments", "kafka_gauge_readings", "kafka_payments"):
             run_sql(f"DROP TABLE IF EXISTS {name}_shard{shard} SYNC", node=2 * shard - 1)
-    for name in (*TABLES, "fact_meter_readings", "fact_payments"):
+    for name in ("bad_payments", "mart_billing", *TABLES, "fact_meter_readings", "fact_payments"):
         for suffix in ("_dist", ""):
             run_sql(f"DROP TABLE IF EXISTS {name}{suffix} ON CLUSTER energosbyt SYNC")
     # This project has its own Keeper quorum. DROP ... SYNC releases the replica metadata.

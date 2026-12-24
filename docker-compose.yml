@@ -1,4 +1,4 @@
-name: energosbyt-lab2
+name: energosbyt-lab3
 x-lab-environment: &lab-environment
   APP_PORT: ${APP_PORT}
   CLICKHOUSE_HOST: ${CLICKHOUSE_HOST}
@@ -15,6 +15,7 @@ x-ch: &ch
     CLICKHOUSE_USER: ${CLICKHOUSE_USER}
     CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
     GRAFANA_CH_PASSWORD: ${GRAFANA_CH_PASSWORD}
+    AIRFLOW_CH_PASSWORD: ${AIRFLOW_CH_PASSWORD}
     TZ: UTC
   healthcheck:
     test: ["CMD-SHELL", 'clickhouse-client --user "$$CLICKHOUSE_USER" --password "$$CLICKHOUSE_PASSWORD" -q "SELECT 1"']
@@ -29,21 +30,21 @@ services:
     environment: { CLICKHOUSE_DATA_DIR: /var/lib/clickhouse-keeper, KEEPER_ID: "1" }
     volumes:
       - ./infra/keeper/keeper.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
-      - ${LAB2_VOLUME:-./volume/lab2}/keeper1:/var/lib/clickhouse-keeper
+      - ${LAB3_VOLUME:-./volume/lab3}/keeper1:/var/lib/clickhouse-keeper
   energosbyt_keeper2:
     image: clickhouse/clickhouse-keeper:26.7
     hostname: energosbyt_keeper2
     environment: { CLICKHOUSE_DATA_DIR: /var/lib/clickhouse-keeper, KEEPER_ID: "2" }
     volumes:
       - ./infra/keeper/keeper.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
-      - ${LAB2_VOLUME:-./volume/lab2}/keeper2:/var/lib/clickhouse-keeper
+      - ${LAB3_VOLUME:-./volume/lab3}/keeper2:/var/lib/clickhouse-keeper
   energosbyt_keeper3:
     image: clickhouse/clickhouse-keeper:26.7
     hostname: energosbyt_keeper3
     environment: { CLICKHOUSE_DATA_DIR: /var/lib/clickhouse-keeper, KEEPER_ID: "3" }
     volumes:
       - ./infra/keeper/keeper.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
-      - ${LAB2_VOLUME:-./volume/lab2}/keeper3:/var/lib/clickhouse-keeper
+      - ${LAB3_VOLUME:-./volume/lab3}/keeper3:/var/lib/clickhouse-keeper
   energosbyt_ch1:
     <<: *ch
     hostname: energosbyt_ch1
@@ -57,7 +58,7 @@ services:
     volumes:
       - ./infra/clickhouse/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
       - ./infra/clickhouse/users.xml:/etc/clickhouse-server/users.d/lab.xml:ro
-      - ${LAB2_VOLUME:-./volume/lab2}/ch1:/var/lib/clickhouse
+      - ${LAB3_VOLUME:-./volume/lab3}/ch1:/var/lib/clickhouse
     ports: ["127.0.0.1:${CLICKHOUSE_HTTP_PORT}:8123", "127.0.0.1:${CLICKHOUSE_PORT}:9000"]
   energosbyt_ch2:
     <<: *ch
@@ -69,7 +70,7 @@ services:
     volumes:
       - ./infra/clickhouse/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
       - ./infra/clickhouse/users.xml:/etc/clickhouse-server/users.d/lab.xml:ro
-      - ${LAB2_VOLUME:-./volume/lab2}/ch2:/var/lib/clickhouse
+      - ${LAB3_VOLUME:-./volume/lab3}/ch2:/var/lib/clickhouse
   energosbyt_ch3:
     <<: *ch
     hostname: energosbyt_ch3
@@ -80,7 +81,7 @@ services:
     volumes:
       - ./infra/clickhouse/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
       - ./infra/clickhouse/users.xml:/etc/clickhouse-server/users.d/lab.xml:ro
-      - ${LAB2_VOLUME:-./volume/lab2}/ch3:/var/lib/clickhouse
+      - ${LAB3_VOLUME:-./volume/lab3}/ch3:/var/lib/clickhouse
   energosbyt_ch4:
     <<: *ch
     hostname: energosbyt_ch4
@@ -91,7 +92,7 @@ services:
     volumes:
       - ./infra/clickhouse/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
       - ./infra/clickhouse/users.xml:/etc/clickhouse-server/users.d/lab.xml:ro
-      - ${LAB2_VOLUME:-./volume/lab2}/ch4:/var/lib/clickhouse
+      - ${LAB3_VOLUME:-./volume/lab3}/ch4:/var/lib/clickhouse
   energosbyt_ch5:
     <<: *ch
     hostname: energosbyt_ch5
@@ -102,7 +103,7 @@ services:
     volumes:
       - ./infra/clickhouse/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
       - ./infra/clickhouse/users.xml:/etc/clickhouse-server/users.d/lab.xml:ro
-      - ${LAB2_VOLUME:-./volume/lab2}/ch5:/var/lib/clickhouse
+      - ${LAB3_VOLUME:-./volume/lab3}/ch5:/var/lib/clickhouse
   energosbyt_ch6:
     <<: *ch
     hostname: energosbyt_ch6
@@ -113,7 +114,7 @@ services:
     volumes:
       - ./infra/clickhouse/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
       - ./infra/clickhouse/users.xml:/etc/clickhouse-server/users.d/lab.xml:ro
-      - ${LAB2_VOLUME:-./volume/lab2}/ch6:/var/lib/clickhouse
+      - ${LAB3_VOLUME:-./volume/lab3}/ch6:/var/lib/clickhouse
   energosbyt_kafka:
     image: confluentinc/cp-kafka:7.6.1
     hostname: energosbyt_kafka
@@ -133,7 +134,7 @@ services:
       KAFKA_NUM_PARTITIONS: 1
       KAFKA_HEAP_OPTS: -Xms128m -Xmx384m
       KAFKA_LOG_DIRS: /var/lib/kafka/data
-    volumes: ["${LAB2_VOLUME:-./volume/lab2}/kafka:/var/lib/kafka/data"]
+    volumes: ["${LAB3_VOLUME:-./volume/lab3}/kafka:/var/lib/kafka/data"]
     healthcheck:
       test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
       interval: 10s
@@ -156,7 +157,7 @@ services:
     ports: ["127.0.0.1:9090:9090"]
     volumes:
       - ./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ${LAB2_VOLUME:-./volume/lab2}/prometheus:/prometheus
+      - ${LAB3_VOLUME:-./volume/lab3}/prometheus:/prometheus
   grafana:
     image: grafana/grafana:latest
     ports: ["127.0.0.1:${GRAFANA_PORT}:3000"]
@@ -169,7 +170,7 @@ services:
     volumes:
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./infra/grafana/dashboards:/etc/grafana/dashboards:ro
-      - ${LAB2_VOLUME:-./volume/lab2}/grafana:/var/lib/grafana
+      - ${LAB3_VOLUME:-./volume/lab3}/grafana:/var/lib/grafana
   app:
     build: .
     ports: ["127.0.0.1:${APP_PORT}:${APP_PORT}"]
@@ -186,3 +187,52 @@ services:
       CLICKHOUSE_HTTP_PORT: 8123
       KAFKA_BOOTSTRAP: energosbyt_kafka:9092
     stop_grace_period: 60s
+  energosbyt_airflow_db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ${LAB3_VOLUME:-./volume/lab3}/airflow-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  energosbyt_airflow:
+    build: ./infra/airflow
+    ports: ["127.0.0.1:${AIRFLOW_PORT}:8080"]
+    environment:
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@energosbyt_airflow_db/${POSTGRES_DB}
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__PARALLELISM: "2"
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DEFAULT_TIMEZONE: Europe/Moscow
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+      AIRFLOW__SCHEDULER__CREATE_CRON_DATA_INTERVALS: "true"
+      AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES: "1"
+      AIRFLOW__API__WORKERS: "1"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: ${AIRFLOW_USER}:admin
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/state/passwords.json
+      AIRFLOW_USER: ${AIRFLOW_USER}
+      AIRFLOW_PASSWORD: ${AIRFLOW_PASSWORD}
+      CLICKHOUSE_HOST: energosbyt_ch1
+      CLICKHOUSE_HTTP_PORT: 8123
+      CLICKHOUSE_DATABASE: ${CLICKHOUSE_DATABASE}
+      CLICKHOUSE_USER: ${AIRFLOW_CH_USER}
+      CLICKHOUSE_PASSWORD: ${AIRFLOW_CH_PASSWORD}
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+      - ${LAB3_VOLUME:-./volume/lab3}/airflow:/opt/airflow/state
+      - ${LAB3_VOLUME:-./volume/lab3}/airflow-logs:/opt/airflow/logs
+    depends_on:
+      energosbyt_airflow_db: {condition: service_healthy}
+      energosbyt_ch1: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v2/monitor/health"]
+      start_period: 30s
+      interval: 10s
+      timeout: 5s
+      retries: 24

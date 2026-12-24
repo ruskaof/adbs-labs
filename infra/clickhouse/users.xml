@@ -27,6 +27,25 @@
         <query>GRANT SELECT ON energosbyt.fact_payments</query>
       </grants>
     </default>
+    <billing>
+      <password from_env="AIRFLOW_CH_PASSWORD"/>
+      <networks><host>energosbyt_airflow</host></networks>
+      <profile>default</profile>
+      <quota>default</quota>
+      <grants>
+        <query>GRANT SELECT ON energosbyt.dim_realty</query>
+        <query>GRANT SELECT ON energosbyt.fact_invoice</query>
+        <query>GRANT SELECT ON energosbyt.fact_payments</query>
+        <query>GRANT SELECT ON energosbyt.dim_realty_dist</query>
+        <query>GRANT SELECT ON energosbyt.fact_invoice_dist</query>
+        <query>GRANT SELECT ON energosbyt.fact_payments_dist</query>
+        <query>GRANT SELECT, INSERT ON energosbyt.mart_billing_dist</query>
+        <query>GRANT SELECT, INSERT ON energosbyt.bad_payments_dist</query>
+        <query>GRANT SELECT, INSERT, ALTER DELETE ON energosbyt.mart_billing</query>
+        <query>GRANT SELECT, INSERT, ALTER DELETE ON energosbyt.bad_payments</query>
+        <query>GRANT CLUSTER ON *.*</query>
+      </grants>
+    </billing>
     <grafana>
       <password from_env="GRAFANA_CH_PASSWORD"/>
       <networks><ip>::/0</ip></networks>
